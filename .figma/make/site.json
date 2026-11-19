@@ -1,0 +1,11 @@
+{
+  "title": "Клиника Баланс",
+  "description": "Helps patients explore clinic services, find essential information, and connect with healthcare providers.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

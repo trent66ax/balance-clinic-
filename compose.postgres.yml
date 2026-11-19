@@ -1,0 +1,127 @@
+name: balance-postgres
+
+x-backend: &backend
+  image: balance-clinic-backend:postgres
+  build:
+    context: ./backend
+  environment:
+    APP_ENV: production
+    AUTO_CREATE_TABLES: "false"
+    POSTGRES_HOST: db
+    POSTGRES_PORT: "5432"
+    POSTGRES_DB: ${POSTGRES_DB:?Generate .env.postgres first}
+    POSTGRES_USER: ${POSTGRES_USER:?Generate .env.postgres first}
+    POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env.postgres first}
+    SECRET_KEY: ${SECRET_KEY:?Generate .env.postgres first}
+    ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
+    ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+    CORS_ORIGINS: ${SITE_URL:?Set SITE_URL, for example http://192.168.1.50:3000}
+  read_only: true
+  tmpfs:
+    - /tmp:rw,nosuid,nodev,size=32m
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  logging:
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "3"
+
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?Generate .env.postgres first}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?Generate .env.postgres first}
+      POSTGRES_INITDB_ARGS: --auth-host=scram-sha-256
+      APP_DB_USER: ${POSTGRES_USER:?Generate .env.postgres first}
+      APP_DB_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env.postgres first}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/init-app.sh:/docker-entrypoint-initdb.d/10-app.sh:ro
+    networks:
+      - database
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - database
+
+  backend:
+    <<: *backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - api
+      - database
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    image: balance-clinic-frontend:postgres
+    build:
+      context: .
+      dockerfile: deploy/frontend.Dockerfile
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-3000}:8080"
+    networks:
+      - edge
+      - api
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,size=32m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  postgres_data:
+
+networks:
+  edge:
+  api:
+    internal: true
+  database:
+    internal: true
