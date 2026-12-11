@@ -1,0 +1,144 @@
+<group name="clinic,">
+  <rule id="100100" level="3">
+    <decoded_as>json</decoded_as>
+    <field name="app">^clinic$</field>
+    <description>Clinic structured event</description>
+  </rule>
+  <rule id="100101" level="6">
+    <if_sid>100100</if_sid>
+    <field name="event">^auth_failure$</field>
+    <description>Clinic failed login</description>
+    <group>authentication_failed,</group>
+  </rule>
+  <rule id="100102" level="10" frequency="5" timeframe="60">
+    <if_matched_sid>100101</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Clinic repeated failed logins from one address</description>
+  </rule>
+  <rule id="100103" level="10">
+    <if_sid>100100</if_sid>
+    <field name="event">^waf_block$</field>
+    <description>Clinic WAF blocked a request</description>
+    <group>web,attack,</group>
+  </rule>
+  <rule id="100104" level="7">
+    <if_sid>100100</if_sid>
+    <field name="event">^rate_limit$</field>
+    <description>Clinic request rate limit reached</description>
+  </rule>
+  <rule id="100105" level="8" frequency="10" timeframe="30">
+    <if_matched_sid>100104</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Clinic sustained rate limit events</description>
+  </rule>
+  <rule id="100106" level="5">
+    <if_sid>100100</if_sid>
+    <field name="event">^access_denied$</field>
+    <description>Clinic denied access by role</description>
+  </rule>
+  <rule id="100107" level="6">
+    <if_sid>100100</if_sid>
+    <field name="event">^path_not_found$</field>
+    <description>Clinic unknown path</description>
+  </rule>
+  <rule id="100108" level="9" frequency="10" timeframe="60">
+    <if_matched_sid>100107</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Clinic possible path scanning</description>
+  </rule>
+
+  <!-- ===== Дополнение: backend клиники «Баланс» (участник 2) ===== -->
+  <rule id="100109" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event">^login_success$</field>
+    <description>Клиника: успешный вход $(user_id) с $(client_ip)</description>
+    <group>authentication_success,</group>
+  </rule>
+
+  <rule id="100110" level="6">
+    <if_sid>100100</if_sid>
+    <field name="event">^auth_invalid_token$</field>
+    <description>Клиника: недействительный JWT-токен с $(client_ip)</description>
+  </rule>
+  <rule id="100111" level="10" frequency="10" timeframe="60">
+    <if_matched_sid>100110</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Клиника: перебор/подделка JWT-токенов с $(client_ip)</description>
+  </rule>
+
+  <rule id="100112" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event">^auth_missing_token$</field>
+    <description>Клиника: запрос к закрытому API без токена с $(client_ip)</description>
+  </rule>
+  <rule id="100113" level="8" frequency="20" timeframe="60">
+    <if_matched_sid>100112</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Клиника: сканирование закрытого API без токена с $(client_ip)</description>
+  </rule>
+
+  <rule id="100114" level="7">
+    <if_sid>100100</if_sid>
+    <field name="event">^auth_inactive_user$</field>
+    <description>Клиника: токен отключённого пользователя с $(client_ip)</description>
+  </rule>
+
+  <rule id="100115" level="11" frequency="3" timeframe="300">
+    <if_matched_sid>100106</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Клиника: повторные попытки выйти за пределы роли с $(client_ip)</description>
+    <mitre><id>T1078</id></mitre>
+  </rule>
+
+  <rule id="100116" level="8">
+    <if_sid>100100</if_sid>
+    <field name="event">^user_created$</field>
+    <description>Клиника: $(user_id) создал пользователя $(detail)</description>
+  </rule>
+  <rule id="100117" level="12">
+    <if_sid>100116</if_sid>
+    <field name="detail" type="pcre2">\(admin\)$</field>
+    <description>Клиника: создан новый АДМИНИСТРАТОР $(detail), автор $(user_id)</description>
+    <mitre><id>T1136</id></mitre>
+  </rule>
+
+  <rule id="100118" level="4">
+    <if_sid>100100</if_sid>
+    <field name="event">^user_list$</field>
+    <description>Клиника: $(user_id) просмотрел список пользователей</description>
+  </rule>
+  <rule id="100119" level="5">
+    <if_sid>100100</if_sid>
+    <field name="event">^audit_view$</field>
+    <description>Клиника: $(user_id) просмотрел журнал аудита</description>
+  </rule>
+
+  <rule id="100120" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event" type="pcre2">^appointment_(created|status_changed)$</field>
+    <description>Клиника: заявка $(event) $(detail)</description>
+  </rule>
+  <rule id="100121" level="6">
+    <if_sid>100100</if_sid>
+    <field name="event">^appointment_deleted$</field>
+    <description>Клиника: $(user_id) удалил заявку $(detail)</description>
+  </rule>
+  <rule id="100122" level="10" frequency="5" timeframe="300">
+    <if_matched_sid>100121</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Клиника: массовое удаление заявок с $(client_ip)</description>
+    <mitre><id>T1485</id></mitre>
+  </rule>
+
+  <rule id="100123" level="3">
+    <if_sid>100100</if_sid>
+    <field name="event">^appointment_list$</field>
+    <description>Клиника: $(user_id) открыл список заявок ($(detail))</description>
+  </rule>
+  <rule id="100124" level="10" frequency="20" timeframe="60">
+    <if_matched_sid>100123</if_matched_sid>
+    <same_field>client_ip</same_field>
+    <description>Клиника: подозрительно частое чтение данных пациентов с $(client_ip)</description>
+    <mitre><id>T1530</id></mitre>
+  </rule>
+</group>

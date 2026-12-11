@@ -16,6 +16,8 @@ x-backend: &backend
     ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
     ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
     CORS_ORIGINS: ${SITE_URL:?Set SITE_URL, for example http://192.168.1.50:3000}
+    # JSON-события безопасности для Wazuh (см. deploy/wazuh/README.md)
+    SIEM_LOG_FILE: /var/log/clinic/backend.json
   read_only: true
   tmpfs:
     - /tmp:rw,nosuid,nodev,size=32m
@@ -78,6 +80,8 @@ services:
     networks:
       - api
       - database
+    volumes:
+      - clinic_backend_logs:/var/log/clinic
     healthcheck:
       test:
         - CMD
@@ -103,6 +107,8 @@ services:
     networks:
       - edge
       - api
+    volumes:
+      - clinic_nginx_logs:/var/log/nginx/clinic
     read_only: true
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=32m
@@ -118,6 +124,11 @@ services:
 
 volumes:
   postgres_data:
+  # Логи для агента Wazuh на хосте:
+  # /var/lib/docker/volumes/balance-postgres_clinic_backend_logs/_data/backend.json
+  # /var/lib/docker/volumes/balance-postgres_clinic_nginx_logs/_data/access.log
+  clinic_backend_logs:
+  clinic_nginx_logs:
 
 networks:
   edge:
