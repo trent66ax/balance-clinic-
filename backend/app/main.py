@@ -14,7 +14,8 @@ from .db import Base, SessionLocal, engine, get_db
 from .models import Appointment, AuditLog, Doctor, Role, Specialty, User
 from .schemas import (AppointmentIn, AppointmentOut, DoctorOut, LoginIn, StatusIn,
                       TokenOut, UserIn, UserOut)
-from .security import audit, hash_password, make_token, require, verify_password
+from .security import (audit, hash_password, make_token, require, siem_event,
+                       verify_password)
 from .seed import seed
 
 
@@ -49,6 +50,7 @@ def rate_limit(key: str, limit: int, per: int, request: Request):
     while q and now - q[0] > per:
         q.popleft()
     if len(q) >= limit:
+        siem_event(request, "rate_limit", detail=f"key={key} limit={limit}/{per}s", status=429)
         raise HTTPException(429, "Слишком много запросов, попробуйте позже")
     q.append(now)
 
@@ -117,11 +119,14 @@ staff = require(Role.admin, Role.registrar)
 
 
 @app.get("/api/admin/appointments", response_model=list[AppointmentOut])
-def list_appointments(status: str | None = None, db: Session = Depends(get_db), _=Depends(staff)):
+def list_appointments(request: Request, status: str | None = None,
+                      db: Session = Depends(get_db), user: User = Depends(staff)):
     q = db.query(Appointment).order_by(Appointment.created_at.desc())
     if status:
         q = q.filter(Appointment.status == status)
-    return [appt_out(a) for a in q.limit(500)]
+    rows = [appt_out(a) for a in q.limit(500)]
+    siem_event(request, "appointment_list", user.email, f"count={len(rows)}")
+    return rows
 
 
 @app.patch("/api/admin/appointments/{aid}", response_model=AppointmentOut)
@@ -149,7 +154,9 @@ def delete_appointment(aid: int, request: Request, db: Session = Depends(get_db)
 
 # ---------- только admin ----------
 @app.get("/api/admin/users", response_model=list[UserOut])
-def users(db: Session = Depends(get_db), _=Depends(require(Role.admin))):
+def users(request: Request, db: Session = Depends(get_db),
+          admin: User = Depends(require(Role.admin))):
+    siem_event(request, "user_list", admin.email)
     return db.query(User).all()
 
 
@@ -167,6 +174,8 @@ def create_user(data: UserIn, request: Request, db: Session = Depends(get_db),
 
 
 @app.get("/api/admin/audit")
-def audit_log(limit: int = 200, db: Session = Depends(get_db), _=Depends(require(Role.admin))):
+def audit_log(request: Request, limit: int = 200, db: Session = Depends(get_db),
+              admin: User = Depends(require(Role.admin))):
+    siem_event(request, "audit_view", admin.email, f"limit={limit}")
     rows = db.query(AuditLog).order_by(AuditLog.id.desc()).limit(min(limit, 1000))
     return [{"at": r.at, "actor": r.actor, "action": r.action, "detail": r.detail, "ip": r.ip} for r in rows]

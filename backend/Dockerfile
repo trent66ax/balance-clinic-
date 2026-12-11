@@ -8,7 +8,8 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt \
     && groupadd --gid 10001 clinic \
-    && useradd --uid 10001 --gid clinic --no-create-home clinic
+    && useradd --uid 10001 --gid clinic --no-create-home clinic \
+    && install -d -o 10001 -g 10001 -m 750 /var/log/clinic
 
 COPY app ./app
 COPY alembic.ini ./

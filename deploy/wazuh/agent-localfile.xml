@@ -1,0 +1,14 @@
+<!--
+  Вставить ВНУТРЬ <ossec_config> ... </ossec_config> в файле агента
+  /var/ossec/etc/ossec.conf на Ubuntu, где запущен docker compose клиники.
+  Пути — это Docker-тома проекта balance-postgres (см. compose.postgres.yml).
+-->
+<localfile>
+  <log_format>json</log_format>
+  <location>/var/lib/docker/volumes/balance-postgres_clinic_backend_logs/_data/backend.json</location>
+</localfile>
+
+<localfile>
+  <log_format>syslog</log_format>
+  <location>/var/lib/docker/volumes/balance-postgres_clinic_nginx_logs/_data/access.log</location>
+</localfile>
