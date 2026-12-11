@@ -52,7 +52,16 @@ done
 
 say "2/5 Пересборка клиники с логами для SIEM (это может занять несколько минут)"
 cd "$PROJECT_DIR"
-docker compose --env-file .env.postgres -f compose.postgres.yml up -d --build
+# Сборка через сеть самой ВМ: из сети сборки Docker npm/pypi на этой ВМ недоступны.
+for attempt in 1 2 3; do
+  docker build --network host -t balance-clinic-backend:postgres ./backend \
+    && docker build --network host -t balance-clinic-frontend:postgres \
+         -f deploy/frontend.Dockerfile . \
+    && break
+  [ "$attempt" -lt 3 ] || { echo "ОШИБКА: сборка не удалась"; exit 1; }
+  echo "Сборка не удалась, повтор через 10 с..."; sleep 10
+done
+docker compose --env-file .env.postgres -f compose.postgres.yml up -d
 for i in $(seq 1 30); do
   [ -f /var/lib/docker/volumes/balance-postgres_clinic_nginx_logs/_data/access.log ] && break
   sleep 2
